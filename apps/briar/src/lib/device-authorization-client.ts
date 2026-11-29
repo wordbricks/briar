@@ -31,6 +31,7 @@ const deviceTokenErrorCodes =
     "access_denied",
     "invalid_request",
     "invalid_grant",
+    "invalid_client",
   ]);
 
 const DeviceCodeResponse = Schema.Struct({
@@ -118,7 +119,7 @@ type DeviceAuthorizationRequestErrorCode =
   | OfficialDeviceCodeErrorCode
   | Extract<
       OfficialDeviceTokenErrorCode,
-      "invalid_request" | "invalid_grant"
+      "invalid_request" | "invalid_grant" | "invalid_client"
     >;
 
 export type DeviceAuthorizationClientId =
@@ -285,6 +286,7 @@ export function createDeviceAuthorizationClient(
           };
         case "invalid_request":
         case "invalid_grant":
+        case "invalid_client":
           throw new DeviceAuthorizationRequestError(
             error.error,
             response.error.status,
