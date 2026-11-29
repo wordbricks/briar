@@ -133,4 +133,23 @@ describe("Better Auth device authorization boundary", () => {
       client_id: "briar-desktop",
     });
   });
+
+  it("surfaces an invalid_client token error as a request error", async () => {
+    const fetch: DeviceAuthorizationFetch = async () => jsonResponse({
+      error: "invalid_client",
+      error_description: "unknown client",
+    }, 400);
+    const client = createDeviceAuthorizationClient(
+      "https://briar.example",
+      { fetch },
+    );
+
+    await expect(client.pollToken({
+      clientId: "briar-desktop",
+      deviceCode: "device-code",
+    })).rejects.toMatchObject({
+      code: "invalid_client",
+      status: 400,
+    });
+  });
 });
