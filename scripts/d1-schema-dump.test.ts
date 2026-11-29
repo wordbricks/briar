@@ -55,6 +55,6 @@ describe("partitionVirtualTableMigrations", () => {
     // ordinary migration must never land after one. Today exactly the message
     // search migration is virtual.
     const { virtual } = await partitionVirtualTableMigrations(await migrationNames());
-    expect(virtual).toEqual(["0224_channel_message_search.sql"]);
+    expect(virtual).toEqual(["0225_channel_message_search.sql"]);
   });
 });

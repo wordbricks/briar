@@ -4,8 +4,8 @@
 -- Whenever a migration changes the schema or seeds rows, run
 -- `bun run d1:snapshot` and commit the result; `bun run d1:snapshot:check`
 -- fails in CI otherwise.
--- migrations-digest: 0750632f3d73957ec94d6635c527569f78340380e5cd8a7de87e85693408d2de
--- snapshot-digest: 55c089024ab8a93ea77221096c51996ad7a50b06aa842537c2fc40c420a1d8d6
+-- migrations-digest: 1118ded65bd845d8d3075ffadc0eb65bb07a3b6016afb8e88121b7d72c73dacf
+-- snapshot-digest: 27e11e8e10f635cc0b54787cf5d429de4691195a448490ec4cecae38b0744d28
 -- @statement
 CREATE TABLE IF NOT EXISTS "d1_migrations"(
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -13647,4 +13647,71 @@ CREATE TRIGGER briar_dm_memory_reply_space_deleted before delete on briar_dm_mem
   delete from briar_channel_reply_lookups where job_id in (
     select job_id from briar_dm_memory_reply_fences where space_id = old.id
   );
+end;
+-- @statement
+create virtual table briar_channel_message_search using fts5(
+  body,
+  tokenize='trigram'
+);
+-- @statement
+create trigger briar_channel_message_search_insert
+  after insert on briar_channel_messages when new.deleted_at is null
+begin
+  insert into briar_channel_message_search(rowid, body)
+  values (new.rowid, new.body);
+end;
+-- @statement
+create trigger briar_channel_message_search_delete
+  after delete on briar_channel_messages when old.deleted_at is null
+begin
+  delete from briar_channel_message_search where rowid = old.rowid;
+end;
+-- @statement
+create trigger briar_channel_message_search_update
+  after update of body, deleted_at on briar_channel_messages
+begin
+  delete from briar_channel_message_search where rowid = old.rowid;
+  insert into briar_channel_message_search(rowid, body)
+  select new.rowid, new.body where new.deleted_at is null;
+end;
+-- @statement
+create table briar_channel_message_bigrams (
+  message_rowid integer not null,
+  gram text not null,
+  primary key (gram, message_rowid)
+) without rowid;
+-- @statement
+create trigger briar_channel_message_bigrams_insert
+  after insert on briar_channel_messages when new.deleted_at is null
+begin
+  insert or ignore into briar_channel_message_bigrams(message_rowid, gram)
+  select new.rowid, lower(substr(new.body, positions.value, 2))
+  from json_each('[' || (select group_concat(value) from (
+    with recursive positions(value) as (
+      select 1 union all select value + 1 from positions
+      where value < length(new.body) - 1 and value < 50000
+    ) select value from positions
+  )) || ']') positions
+  where length(lower(substr(new.body, positions.value, 2))) = 2;
+end;
+-- @statement
+create trigger briar_channel_message_bigrams_delete
+  after delete on briar_channel_messages
+begin
+  delete from briar_channel_message_bigrams where message_rowid = old.rowid;
+end;
+-- @statement
+create trigger briar_channel_message_bigrams_update
+  after update of body, deleted_at on briar_channel_messages
+begin
+  delete from briar_channel_message_bigrams where message_rowid = old.rowid;
+  insert or ignore into briar_channel_message_bigrams(message_rowid, gram)
+  select new.rowid, lower(substr(new.body, positions.value, 2))
+  from json_each('[' || (select group_concat(value) from (
+    with recursive positions(value) as (
+      select 1 union all select value + 1 from positions
+      where value < length(new.body) - 1 and value < 50000
+    ) select value from positions
+  )) || ']') positions
+  where new.deleted_at is null and length(lower(substr(new.body, positions.value, 2))) = 2;
 end;
